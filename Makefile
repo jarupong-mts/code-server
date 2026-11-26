@@ -3,9 +3,11 @@ COMPOSE := docker compose
 
 # Host path of this project. Compose resolves bind mounts on the Docker host, so
 # from inside code-server this must be the host path, not /home/coder/project.
-# On the host itself it defaults to this checkout; inside a container
+# Taken from the command line or environment, then HOST_PROJECT_DIR in .env.
+# Otherwise on the host it defaults to this checkout; inside a container
 # (/.dockerenv exists) it must be given explicitly.
-HOST_PROJECT_DIR ?= $(if $(wildcard /.dockerenv),,$(CURDIR))
+HOST_PROJECT_DIR ?= $(shell sed -n 's/^HOST_PROJECT_DIR=//p' .env 2>/dev/null | tail -n 1 | tr -d "\"'")
+HOST_PROJECT_DIR := $(or $(HOST_PROJECT_DIR),$(if $(wildcard /.dockerenv),,$(CURDIR)))
 export HOST_PROJECT_DIR
 
 # Rebuild the shared image and (re)create only the T3 Code services. t3code has

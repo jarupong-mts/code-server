@@ -75,6 +75,15 @@ if [ -z "$(get CODE_SERVER_GID)" ]; then
   set_value CODE_SERVER_GID "$gid"
 fi
 
+# Remember the host path so later `make` runs inside code-server can find it.
+if [ -z "$(get HOST_PROJECT_DIR)" ]; then
+  if [ -n "${HOST_PROJECT_DIR:-}" ]; then
+    set_value HOST_PROJECT_DIR "$HOST_PROJECT_DIR"
+  elif [ ! -f /.dockerenv ]; then
+    set_value HOST_PROJECT_DIR "$(pwd -P)"
+  fi
+fi
+
 if [ -z "$(get CODE_SERVER_WORKSPACE_PATH)" ]; then
   # The workspace mount is the parent of this checkout (projects/code-server ->
   # projects). Inside code-server the host path must come from HOST_PROJECT_DIR.
