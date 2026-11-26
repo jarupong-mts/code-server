@@ -19,6 +19,8 @@ FROM ${CODE_SERVER_BASE_IMAGE}
 ARG CLAUDE_CODE_VERSION=latest
 ARG CODEX_CLI_VERSION=latest
 ARG PI_CODING_AGENT_VERSION=latest
+# Empty installs the latest stable T3 Code release.
+ARG T3CODE_VERSION=
 
 USER root
 
@@ -67,7 +69,8 @@ RUN npm install --global \
     && npm cache clean --force
 
 RUN curl -fsSL https://t3.codes/install.sh -o /tmp/install-t3.sh \
-    && T3CODE_HOME=/opt/t3-cli \
+    && T3CODE_VERSION="${T3CODE_VERSION}" \
+       T3CODE_HOME=/opt/t3-cli \
        T3CODE_INSTALL_BIN_DIR=/usr/local/bin \
        sh /tmp/install-t3.sh \
     && chmod -R a+rX /opt/t3-cli/runtime \

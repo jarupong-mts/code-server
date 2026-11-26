@@ -8,8 +8,11 @@ COMPOSE := docker compose
 HOST_PROJECT_DIR ?= $(if $(wildcard /.dockerenv),,$(CURDIR))
 export HOST_PROJECT_DIR
 
-# Build and (re)create only the T3 Code services; code-server is not touched.
-T3_UP := CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps --build t3-auth t3code
+# Rebuild the shared image and (re)create only the T3 Code services. t3code has
+# no build section of its own, so the image is built via the code-server service;
+# the running code-server container keeps its old image until it is recreated.
+T3_UP := CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) build code-server \
+	&& CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps --build t3-auth t3code
 
 .PHONY: up t3-up t3-password check-host-dir
 
