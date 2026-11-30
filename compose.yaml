@@ -9,6 +9,7 @@ services:
         CLAUDE_CODE_VERSION: "${CLAUDE_CODE_VERSION:-latest}"
         CODEX_CLI_VERSION: "${CODEX_CLI_VERSION:-latest}"
         PI_CODING_AGENT_VERSION: "${PI_CODING_AGENT_VERSION:-latest}"
+        T3CODE_VERSION: "${T3CODE_VERSION:-0.1.12}"
     image: "${CODE_SERVER_IMAGE:-oia-code-server:local}"
     restart: unless-stopped
     init: true
@@ -86,6 +87,10 @@ services:
     environment:
       HOME: /home/coder
       TZ: "${TZ:-UTC}"
+      # Opt out of T3 Code analytics and OpenTelemetry export (on by default).
+      T3CODE_TELEMETRY_ENABLED: "false"
+      T3CODE_OTEL_SDK_DISABLED: "true"
+      DO_NOT_TRACK: "1"
 
     networks:
       - t3

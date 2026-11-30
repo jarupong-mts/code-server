@@ -33,7 +33,9 @@ the workspace persist on the host.
 
    Inside code-server, `make up` recreates code-server itself, so run it from
    the host, or pass the host path of this project explicitly:
-   `HOST_PROJECT_DIR=/path/on/host/code-server make up`.
+   `HOST_PROJECT_DIR=/path/on/host/code-server make up`. Setup records it as
+   `HOST_PROJECT_DIR` in `.env` (when run on the host), and `make` reads it from
+   there, so `make t3-up` then works from inside code-server as is.
 
    Manual alternative (for example on PowerShell): copy `.env.example` to
    `.env`, set `CODE_SERVER_PASSWORD`, `T3_USER`, and `T3_PASSWORD_HASH`, then
