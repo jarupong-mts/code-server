@@ -106,7 +106,7 @@ services:
       # containers as the host user, so keep port 3773 restricted.
       - "${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock"
 
-  # Not behind Traefik: this proxy publishes port 3773 and requires basic auth
+  # Not behind Traefik: this proxy publishes T3_PORT (default 3773), requires basic auth
   # before forwarding to T3 Code on the internal t3 network.
   t3-auth:
     build: ./caddy
@@ -115,7 +115,7 @@ services:
       t3code:
         condition: service_started
     ports:
-      - "${T3_BIND_IP:-0.0.0.0}:3773:3773"
+      - "${T3_BIND_IP:-0.0.0.0}:${T3_PORT:-3773}:3773"
     environment:
       T3_USER: "${T3_USER:?Set T3_USER in .env}"
       T3_PASSWORD_HASH: "${T3_PASSWORD_HASH:?Set T3_PASSWORD_HASH in .env}"
