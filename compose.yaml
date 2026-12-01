@@ -20,6 +20,7 @@ services:
       DOCKER_USER: "${DOCKER_USER:-coder}"
       CODE_SERVER_THEME: "${CODE_SERVER_THEME:-Default Dark Modern}"
       VSCODE_EXTENSIONS: "${VSCODE_EXTENSIONS:-ms-python.python,charliermarsh.ruff,esbenp.prettier-vscode,dbaeumer.vscode-eslint,redhat.vscode-yaml,yzhang.markdown-all-in-one}"
+      FIX_WORKSPACE_OWNERSHIP: "${FIX_WORKSPACE_OWNERSHIP:-false}"
     networks:
       - proxy
     labels:
@@ -58,7 +59,11 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 15s
+      # Probe every 2s while starting so Traefik, which skips containers that
+      # are not yet healthy, routes to code-server as soon as it listens
+      # instead of after the first 30s interval.
+      start_period: 120s
+      start_interval: 2s
   
   t3code:
     image: "${CODE_SERVER_IMAGE:-oia-code-server:local}"

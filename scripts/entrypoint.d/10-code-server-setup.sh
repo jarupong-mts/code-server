@@ -16,13 +16,18 @@ fi
 # Install missing extensions into the persisted code-server profile. The value
 # is comma-separated so it can be configured in Compose without YAML arrays.
 extensions="${VSCODE_EXTENSIONS:-ms-python.python,charliermarsh.ruff,esbenp.prettier-vscode,dbaeumer.vscode-eslint,redhat.vscode-yaml,yzhang.markdown-all-in-one}"
-installed_extensions="$(code-server --list-extensions 2>/dev/null || true)"
+# Read the installed IDs from the extensions manifest: starting code-server
+# just to list them adds several seconds to every container start. Fall back to
+# the CLI when the manifest is missing or unreadable.
+extensions_manifest="${HOME}/.local/share/code-server/extensions/extensions.json"
+installed_extensions="$(jq -r '.[].identifier.id' "$extensions_manifest" 2>/dev/null)" \
+    || installed_extensions="$(code-server --list-extensions 2>/dev/null || true)"
 
-printf '%s' "$extensions" | tr ',' '\n' | while IFS= read -r extension; do
+printf '%s\n' "$extensions" | tr ',' '\n' | while IFS= read -r extension; do
     extension="$(printf '%s' "$extension" | sed 's/^ *//; s/ *$//')"
     [ -n "$extension" ] || continue
 
-    if ! printf '%s\n' "$installed_extensions" | grep -Fxq "$extension"; then
+    if ! printf '%s\n' "$installed_extensions" | grep -Fxqi "$extension"; then
         echo "Installing VS Code extension: $extension"
         code-server --install-extension "$extension"
     fi
