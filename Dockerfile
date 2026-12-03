@@ -46,6 +46,14 @@ RUN curl -fsSL https://t3.codes/install.sh -o /tmp/install-t3.sh \
     && chmod -R a+rX /opt/t3-cli \
     && rm /tmp/install-t3.sh
 
+# Orca's Linux package. apt pulls in its desktop libraries and Xvfb, which its
+# browser panes need even when it is served headless.
+ARG ORCA_VERSION=1.4.286
+RUN curl -fsSLo /tmp/orca.deb "https://github.com/stablyai/orca/releases/download/v${ORCA_VERSION}/orca-ide_${ORCA_VERSION}_$(dpkg --print-architecture).deb" \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends /tmp/orca.deb \
+    && rm -rf /var/lib/apt/lists/* /tmp/orca.deb
+
 ENV npm_config_prefix=/home/coder/.local
 ENV PATH="/home/coder/.local/bin:${PATH}"
 ENV ENTRYPOINTD=/usr/local/lib/code-server/entrypoint.d
@@ -56,6 +64,6 @@ COPY --chmod=755 scripts/docker-entrypoint.sh /usr/local/bin/oia-code-server-ent
 
 USER 1000
 WORKDIR /home/coder
-RUN /usr/local/bin/t3 --version
+RUN /usr/local/bin/t3 --version && orca-ide --version
 
 ENTRYPOINT ["/usr/local/bin/oia-code-server-entrypoint", "--bind-addr", "0.0.0.0:8080", "."]

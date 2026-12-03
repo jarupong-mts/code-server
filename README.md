@@ -154,6 +154,27 @@ Avoid putting `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or provider keys in
 an external secret manager or inject the variables only for the session that
 needs them.
 
+## Orca
+
+[Orca](https://github.com/stablyai/orca) runs as the `orca` service from the
+same image and shares `/home/coder` (agent logins) and the workspace with
+code-server. Set `ORCA_PAIRING_ADDRESS` in `.env` to an address of this server
+that your browser can reach, start it with `make orca-up`, then open the link
+it prints:
+
+```sh
+docker compose logs orca | grep 'Web client URL'
+```
+
+Each browser pairs once and stays paired across restarts. The link is the
+credential: anyone who opens it gets full access to Orca, including its
+terminals. Orca refuses connections from public addresses by default; reach it
+over the LAN, Tailscale, or an SSH tunnel.
+
+In a browser, Orca can only open files inside a workspace it knows about (add
+another folder with `orca-ide repo add --path <dir> --kind folder`), and
+**Open in VS Code** does nothing; open the folder in code-server instead.
+
 ## What I recommend installing
 
 The image includes a useful general-purpose baseline:

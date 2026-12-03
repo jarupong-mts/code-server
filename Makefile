@@ -16,7 +16,7 @@ export HOST_PROJECT_DIR
 T3_UP := CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) build code-server \
 	&& CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps --build t3-auth t3code
 
-.PHONY: up t3-up t3-password check-host-dir
+.PHONY: up t3-up orca-up t3-password check-host-dir
 
 check-host-dir:
 	@test -n "$(HOST_PROJECT_DIR)" || { echo "Inside a container, set HOST_PROJECT_DIR to this project's host path." >&2; exit 1; }
@@ -30,6 +30,11 @@ up: check-host-dir
 
 t3-up: check-host-dir
 	$(T3_UP)
+
+# Same as t3-up, for Orca.
+orca-up: check-host-dir
+	CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) build code-server \
+	&& CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps orca
 
 # Prompt for a new T3 password, store its bcrypt hash in .env, then apply it.
 t3-password: check-host-dir
