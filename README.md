@@ -40,6 +40,10 @@ the workspace persist on the host.
    `proxy` network if it is missing. Re-running it only prompts for values that
    are still unset.
 
+   If your user is not in the `docker` group, run the make targets with
+   `sudo` (e.g. `sudo make up`); `.env` stays owned by you and code-server
+   still runs as your uid.
+
    Inside code-server, `make up` recreates code-server itself, so run it from
    the host, or pass the host path of this project explicitly:
    `HOST_PROJECT_DIR=/path/on/host/code-server make up`. Setup records it as

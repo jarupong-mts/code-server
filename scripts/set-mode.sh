@@ -33,7 +33,11 @@ case "${1:-}" in
     # Another container publishing the port would make code-server fail to
     # start. This project's own code-server may already hold it.
     project=$(basename "$(pwd -P)")
-    taken=$(docker ps --format '{{.Label "com.docker.compose.project"}}/{{.Label "com.docker.compose.service"}} {{.Names}} {{.Ports}}' \
+    if ! running=$(docker ps --format '{{.Label "com.docker.compose.project"}}/{{.Label "com.docker.compose.service"}} {{.Names}} {{.Ports}}'); then
+      echo "Cannot list containers to check port $port; .env is unchanged." >&2
+      exit 1
+    fi
+    taken=$(printf '%s\n' "$running" \
       | awk -v self="$project/code-server" '$1 != self' \
       | grep -E "[:]$port->" || true)
     if [ -n "$taken" ]; then
