@@ -200,8 +200,12 @@ is powerful, host-level access — anyone who can reach the socket can run
 containers as root on the host — so treat this container's shell with the
 same care as host root access.
 
-`make up` detects `DOCKER_SOCKET_PATH` and `CODE_SERVER_GID` for the current host
-and writes them to `.env`. The steps below explain how those values are derived
+`make up` fills in `DOCKER_SOCKET_PATH` and `CODE_SERVER_GID` for the current
+host and writes them to `.env`. The socket defaults to `/var/run/docker.sock`;
+only a host without it (rootless Docker) falls back to the socket the Docker CLI
+uses. On every run it also checks both values against the host and stops if they
+do not match, so an `.env` copied from another server fails there instead of
+when the containers start. The steps below explain how those values are derived
 and are only needed to override them.
 
 Unix socket permissions are just a uid/gid match, so `code-server` needs

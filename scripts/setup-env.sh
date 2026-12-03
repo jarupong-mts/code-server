@@ -55,12 +55,20 @@ read_secret() {
 
 # Host-specific values. Each is filled only when empty, so a value set by hand
 # in .env always wins.
+#
+# The Docker socket defaults to the standard /var/run/docker.sock. Only a host
+# without one (rootless Docker) falls back to the socket the Docker CLI itself
+# talks to. Inside code-server the host's sockets are not visible, so the
+# default is kept there.
 if [ -z "$(get DOCKER_SOCKET_PATH)" ]; then
-  # Rootless Docker keeps its socket under the user's runtime directory.
-  case "$(docker info -f '{{json .SecurityOptions}}')" in
-    *rootless*) socket="/run/user/$(id -u)/docker.sock" ;;
-    *) socket=/var/run/docker.sock ;;
-  esac
+  socket=/var/run/docker.sock
+  if [ ! -f /.dockerenv ] && [ ! -S "$socket" ]; then
+    endpoint=$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null || true)
+    case "$endpoint" in
+      unix://*) socket=${endpoint#unix://} ;;
+      *) echo "No Docker socket at /var/run/docker.sock; set DOCKER_SOCKET_PATH in .env." >&2; exit 1 ;;
+    esac
+  fi
   set_value DOCKER_SOCKET_PATH "$socket"
 fi
 
@@ -68,11 +76,24 @@ if [ -z "$(get CODE_SERVER_UID)" ]; then
   set_value CODE_SERVER_UID "$(id -u)"
 fi
 
-# Rootless engines renumber groups inside containers, so ask a container which
-# gid it sees for the socket instead of reading the host's group id.
+# Check the socket through a container, which sees host paths both on the host
+# and from inside code-server. --mount fails on a missing path where -v would
+# create a directory there. The container also reports the socket's gid, which
+# rootless engines renumber inside containers. A path or gid copied from another
+# host's .env would otherwise only fail once the containers start.
+socket=$(get DOCKER_SOCKET_PATH)
+if ! gid=$(docker run --rm --mount "type=bind,source=$socket,target=/var/run/docker.sock" httpd:2.4-alpine \
+    sh -c 'test -S /var/run/docker.sock && stat -c %g /var/run/docker.sock' 2>/dev/null); then
+  echo "DOCKER_SOCKET_PATH=$socket in .env is not a Docker socket on this host." >&2
+  echo "Clear it to detect it again, or set it to this host's socket (usually /var/run/docker.sock)." >&2
+  exit 1
+fi
 if [ -z "$(get CODE_SERVER_GID)" ]; then
-  gid=$(docker run --rm -v "$(get DOCKER_SOCKET_PATH):/var/run/docker.sock" httpd:2.4-alpine stat -c %g /var/run/docker.sock)
   set_value CODE_SERVER_GID "$gid"
+elif [ "$(get CODE_SERVER_GID)" != "$gid" ]; then
+  echo "CODE_SERVER_GID=$(get CODE_SERVER_GID) in .env, but $socket belongs to gid $gid in containers." >&2
+  echo "Set CODE_SERVER_GID=$gid (or clear it) so code-server can use Docker." >&2
+  exit 1
 fi
 
 # Remember the host path so later `make` runs inside code-server can find it.
