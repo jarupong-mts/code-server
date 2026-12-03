@@ -188,6 +188,34 @@ In a browser, Orca can only open files inside a workspace it knows about (add
 another folder with `orca-ide repo add --path <dir> --kind folder`), and
 **Open in VS Code** does nothing; open the folder in code-server instead.
 
+### One Orca per person
+
+The `orca` service above is one shared runtime: everyone paired to it uses the
+same home directory, agent logins and files, and Orca has no user accounts to
+separate them. To give each person their own, run one Orca per person from
+`compose.orca.yaml`:
+
+```sh
+make orca-user NAME=alice PORT=6769   # first start needs a free port
+make orca-user-link NAME=alice        # send this link to alice only
+make orca-users                       # everyone, their port and status
+make orca-user-down NAME=alice        # stop; data/orca/alice/ is kept
+make orca-users-up                    # recreate all after `make orca-up` rebuilds the image
+```
+
+Each person gets `data/orca/<name>/home` (their own Claude, Codex and Pi
+logins, git config and Orca state) and `data/orca/<name>/project` as their
+workspace, so after pairing they log in to their own AI provider and clone
+their own repositories. Orca's web client cannot add accounts ("only available
+in the desktop app"), so sign in from a terminal inside Orca instead: either the
+agent's own login (`claude` then `/login`, `codex login --device-auth`), which
+Orca uses as the "System default" account, or `orca-ide account add [--agent
+codex]` to add a managed account Orca can switch between.
+These containers have no Docker socket, which would otherwise let anyone reach
+everyone else's files. They all run as `CODE_SERVER_UID`, so whoever has
+code-server or a shell on the host can still read every person's data,
+credentials included.
+
 ## What I recommend installing
 
 The image includes a useful general-purpose baseline:

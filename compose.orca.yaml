@@ -1,0 +1,37 @@
+# One person's Orca. scripts/orca-user.sh runs this file once per person as its
+# own Compose project (orca-<name>), so each person has a separate container,
+# home directory (agent logins, git config, Orca state and pairings), workspace
+# and port. Use `make orca-user NAME=... PORT=...` instead of running it directly.
+#
+# No Docker socket here on purpose: with it, anyone could reach every other
+# person's files through the host daemon.
+services:
+  orca:
+    image: "${CODE_SERVER_IMAGE:-oia-code-server:local}"
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    user: "${CODE_SERVER_UID:-1000}:${CODE_SERVER_GID:-1000}"
+    entrypoint: ["orca-ide"]
+    command:
+      - serve
+      - --port
+      - "${ORCA_PORT:?}"
+      - --bind
+      - 0.0.0.0
+      - --pairing-address
+      - "${ORCA_PAIRING_ADDRESS:-127.0.0.1}"
+    working_dir: /home/coder/project
+    environment:
+      HOME: /home/coder
+      TZ: "${TZ:-UTC}"
+      DO_NOT_TRACK: "1"
+    # Chromium, which renders Orca's browser panes, creates namespaces for its
+    # sandbox; Docker's default seccomp profile refuses them.
+    security_opt:
+      - seccomp=unconfined
+    ports:
+      - "${ORCA_BIND_IP:-0.0.0.0}:${ORCA_PORT:?}:${ORCA_PORT:?}"
+    volumes:
+      - "${HOST_PROJECT_DIR:?}/data/orca/${ORCA_USER:?}/home:/home/coder"
+      - "${HOST_PROJECT_DIR:?}/data/orca/${ORCA_USER:?}/project:/home/coder/project"
