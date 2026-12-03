@@ -45,8 +45,13 @@ the workspace persist on the host.
    <http://127.0.0.1:18080/code/> and sign in with `CODE_SERVER_PASSWORD`.
 
 On startup, the image automatically prepares the home/workspace mount roots
-and repairs nested files that are owned by another UID, including directories
-that Docker or a deployment step previously created as root. The preparation
+and repairs files under `~/.local` and `~/.config` that are owned by another
+UID, including directories that Docker or a deployment step previously created
+as root. Nested files in the workspace are left alone by default: it usually
+holds every project, some with files other containers own on purpose, and
+walking and re-owning all of it can take many minutes per start. Set
+`FIX_WORKSPACE_OWNERSHIP=true` in `.env` to repair the workspace too, for
+example once after root left files behind, then set it back. The preparation
 step uses the upstream image's passwordless sudo configuration; setup hooks and
 code-server continue to run as the unprivileged `coder` account. No host-side
 `mkdir`, `chown`, or sudo access is required.
@@ -94,8 +99,13 @@ docker compose logs -f code-server
 docker compose down
 docker compose up -d
 
-# Refresh all latest images and tools, then recreate
-docker compose build --pull
+# Refresh all latest images and tools, then recreate. --no-cache is needed for
+# `latest` npm/T3 versions: their build args do not change, so cached layers
+# would be reused. It also skips the apt/npm cache mounts, so this is a full
+# rebuild. To update only the agents, set new CLAUDE_CODE_VERSION /
+# CODEX_CLI_VERSION / T3CODE_VERSION values in .env instead and run the normal
+# build; just that stage rebuilds.
+docker compose build --pull --no-cache
 docker compose up -d
 ```
 
@@ -143,6 +153,27 @@ Avoid putting `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or provider keys in
 `compose.yaml` or a committed file. If you prefer environment-based auth, use
 an external secret manager or inject the variables only for the session that
 needs them.
+
+## Orca
+
+[Orca](https://github.com/stablyai/orca) runs as the `orca` service from the
+same image and shares `/home/coder` (agent logins) and the workspace with
+code-server. Set `ORCA_PAIRING_ADDRESS` in `.env` to an address of this server
+that your browser can reach, start it with `make orca-up`, then open the link
+it prints:
+
+```sh
+docker compose logs orca | grep 'Web client URL'
+```
+
+Each browser pairs once and stays paired across restarts. The link is the
+credential: anyone who opens it gets full access to Orca, including its
+terminals. Orca refuses connections from public addresses by default; reach it
+over the LAN, Tailscale, or an SSH tunnel.
+
+In a browser, Orca can only open files inside a workspace it knows about (add
+another folder with `orca-ide repo add --path <dir> --kind folder`), and
+**Open in VS Code** does nothing; open the folder in code-server instead.
 
 ## What I recommend installing
 

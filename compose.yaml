@@ -10,6 +10,7 @@ services:
         CODEX_CLI_VERSION: "${CODEX_CLI_VERSION:-latest}"
         PI_CODING_AGENT_VERSION: "${PI_CODING_AGENT_VERSION:-latest}"
         T3CODE_VERSION: "${T3CODE_VERSION:-0.1.12}"
+        ORCA_VERSION: "${ORCA_VERSION:-1.4.286}"
     image: "${CODE_SERVER_IMAGE:-oia-code-server:local}"
     restart: unless-stopped
     init: true
@@ -20,6 +21,7 @@ services:
       DOCKER_USER: "${DOCKER_USER:-coder}"
       CODE_SERVER_THEME: "${CODE_SERVER_THEME:-Default Dark Modern}"
       VSCODE_EXTENSIONS: "${VSCODE_EXTENSIONS:-ms-python.python,charliermarsh.ruff,esbenp.prettier-vscode,dbaeumer.vscode-eslint,redhat.vscode-yaml,yzhang.markdown-all-in-one}"
+      FIX_WORKSPACE_OWNERSHIP: "${FIX_WORKSPACE_OWNERSHIP:-false}"
     networks:
       - proxy
     labels:
@@ -58,7 +60,11 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 15s
+      # Probe every 2s while starting so Traefik, which skips containers that
+      # are not yet healthy, routes to code-server as soon as it listens
+      # instead of after the first 30s interval.
+      start_period: 120s
+      start_interval: 2s
   
   t3code:
     image: "${CODE_SERVER_IMAGE:-oia-code-server:local}"
@@ -122,7 +128,47 @@ services:
     networks:
       - t3
 
+  # Orca serves its own web client and authenticates each browser by pairing
+  # (`docker compose logs orca` prints the link), so there is no proxy in front.
+  orca:
+    image: "${CODE_SERVER_IMAGE:-oia-code-server:local}"
+    pull_policy: never
+    depends_on:
+      code-server:
+        condition: service_started
+    restart: unless-stopped
+    init: true
+    user: "${CODE_SERVER_UID:-1000}:${CODE_SERVER_GID:-1000}"
+    entrypoint: ["orca-ide"]
+    command:
+      - serve
+      - --port
+      - "${ORCA_PORT:-6768}"
+      - --bind
+      - 0.0.0.0
+      - --pairing-address
+      - "${ORCA_PAIRING_ADDRESS:-127.0.0.1}"
+    working_dir: /home/coder/project
+    environment:
+      HOME: /home/coder
+      TZ: "${TZ:-UTC}"
+      DO_NOT_TRACK: "1"
+    # Chromium, which renders Orca's browser panes, creates namespaces for its
+    # sandbox; Docker's default seccomp profile refuses them.
+    security_opt:
+      - seccomp=unconfined
+    ports:
+      - "${ORCA_BIND_IP:-0.0.0.0}:${ORCA_PORT:-6768}:${ORCA_PORT:-6768}"
+    volumes:
+      - "${CODE_SERVER_HOME_PATH:-./data/home}:/home/coder"
+      - "${CODE_SERVER_WORKSPACE_PATH:-./workspace}:/home/coder/project"
+
 networks:
+  # Moved off 172.29.0.0/16 (HQ/3Yod/Trading LAN).
+  default:
+    ipam:
+      config:
+        - subnet: 10.250.0.0/24
   proxy:
     external: true
     name: proxy
