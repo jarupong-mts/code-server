@@ -16,7 +16,8 @@ export HOST_PROJECT_DIR
 T3_UP := CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) build code-server \
 	&& CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps --build t3-auth t3code
 
-.PHONY: up t3-up orca-up t3-password check-host-dir direct traefik
+.PHONY: up t3-up orca-up t3-password check-host-dir direct traefik \
+	orca-user orca-users-up orca-user-link orca-user-down orca-users
 
 check-host-dir:
 	@test -n "$(HOST_PROJECT_DIR)" || { echo "Inside a container, set HOST_PROJECT_DIR to this project's host path." >&2; exit 1; }
@@ -46,6 +47,31 @@ t3-up: check-host-dir
 orca-up: check-host-dir
 	CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) build code-server \
 	&& CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps orca
+
+# One Orca per person (see compose.orca.yaml). NAME and PORT count only when
+# given on the command line; PORT is needed the first time, then remembered:
+#   make orca-user NAME=alice PORT=6769   create or update alice's Orca
+#   make orca-user-link NAME=alice        print alice's pairing link
+#   make orca-user-down NAME=alice        stop it; data/orca/alice/ stays
+#   make orca-users                       list everyone
+#   make orca-users-up                    recreate all, e.g. after orca-up
+ORCA_NAME = $(if $(filter command line,$(origin NAME)),$(NAME))
+ORCA_USER_PORT = $(if $(filter command line,$(origin PORT)),$(PORT))
+
+orca-user: check-host-dir
+	scripts/orca-user.sh up "$(ORCA_NAME)" "$(ORCA_USER_PORT)"
+
+orca-users-up: check-host-dir
+	scripts/orca-user.sh up-all
+
+orca-user-link: check-host-dir
+	@scripts/orca-user.sh link "$(ORCA_NAME)"
+
+orca-user-down: check-host-dir
+	scripts/orca-user.sh down "$(ORCA_NAME)"
+
+orca-users: check-host-dir
+	@scripts/orca-user.sh list
 
 # Prompt for a new T3 password, store its bcrypt hash in .env, then apply it.
 t3-password: check-host-dir
