@@ -5,38 +5,18 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-ENV_FILE=.env
+. scripts/env-lib.sh
 
 if [ ! -f "$ENV_FILE" ]; then
   install -m 600 .env.example "$ENV_FILE"
   echo "Created $ENV_FILE from .env.example"
 fi
 
-# Value of KEY from .env without surrounding single quotes, empty when missing.
-# The file is never sourced, so the `$` characters in a bcrypt hash are not
-# expanded.
-get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed -e "s/^'//" -e "s/'\$//"; }
-
 # A value needs input when it is empty or still the .env.example placeholder.
 needs_value() {
   local v
   v=$(get "$1")
   [ -z "$v" ] || [[ "$v" == *replace-with* ]]
-}
-
-# Replace KEY=... (or append it) with a single-quoted value. Compose reads
-# single-quoted values literally.
-set_value() {
-  local key=$1 value=$2 tmp
-  tmp=$(mktemp "$ENV_FILE.XXXXXX")
-  KEY="$key" VAL="'$value'" awk '
-    BEGIN { k = ENVIRON["KEY"]; v = ENVIRON["VAL"]; done = 0 }
-    index($0, k "=") == 1 { print k "=" v; done = 1; next }
-    { print }
-    END { if (!done) print k "=" v }
-  ' "$ENV_FILE" > "$tmp"
-  chmod 600 "$tmp"
-  mv "$tmp" "$ENV_FILE"
 }
 
 # Read a secret twice from stdin and print it on stdout. Prompts go to stderr.
@@ -116,23 +96,17 @@ if [ -z "$(get CODE_SERVER_WORKSPACE_PATH)" ]; then
 fi
 
 # How code-server is reached. Asked once: Traefik routes it through the proxy
-# network, direct publishes it on CODE_SERVER_BIND_IP:CODE_SERVER_PORT.
+# network, direct publishes it on CODE_SERVER_BIND_IP:CODE_SERVER_PORT. Change
+# it later with `make direct PORT=...` or `make traefik`.
 if [ -z "$(get COMPOSE_FILE)" ]; then
   read -r -p "Route code-server through Traefik on the proxy network? [Y/n]: " answer
   case "$answer" in
     n|N|no|NO)
       read -r -p "Bind IP [0.0.0.0]: " bind_ip
       read -r -p "Port [8080]: " port
-      port=${port:-8080}
-      case "$port" in ''|*[!0-9]*) echo "Port must be a number" >&2; exit 1 ;; esac
-      case "$(docker ps --format '{{.Ports}}')" in
-        *":$port->"*) echo "Port $port is already published by a running container" >&2; exit 1 ;;
-      esac
-      set_value CODE_SERVER_BIND_IP "${bind_ip:-0.0.0.0}"
-      set_value CODE_SERVER_PORT "$port"
-      set_value COMPOSE_FILE "compose.yaml:compose.direct.yaml"
+      scripts/set-mode.sh direct "${port:-8080}" "${bind_ip:-0.0.0.0}"
       ;;
-    *) set_value COMPOSE_FILE "compose.yaml" ;;
+    *) scripts/set-mode.sh traefik ;;
   esac
 fi
 

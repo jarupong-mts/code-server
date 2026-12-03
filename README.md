@@ -25,6 +25,15 @@ the workspace persist on the host.
      This is plain HTTP, so the password crosses the network unencrypted; use a
      VPN such as Tailscale or an SSH tunnel for access from outside the office.
 
+   The answer is saved as `COMPOSE_FILE` in `.env`, so every later `make` and
+   `docker compose` run uses the same mode. To set or change it without the
+   prompt, run one of these, then `make up` from the host:
+
+   ```sh
+   make direct PORT=18090                    # BIND_IP=100.64.0.10 to limit it to one interface
+   make traefik
+   ```
+
    Then it prompts for the code-server password and the T3 Code login (username and password).
    Secrets are typed into the prompt, not written to the shell history, and the
    T3 password is stored only as a bcrypt hash. It also creates the external

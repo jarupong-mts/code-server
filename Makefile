@@ -16,7 +16,7 @@ export HOST_PROJECT_DIR
 T3_UP := CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) build code-server \
 	&& CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps --build t3-auth t3code
 
-.PHONY: up t3-up orca-up t3-password check-host-dir
+.PHONY: up t3-up orca-up t3-password check-host-dir direct traefik
 
 check-host-dir:
 	@test -n "$(HOST_PROJECT_DIR)" || { echo "Inside a container, set HOST_PROJECT_DIR to this project's host path." >&2; exit 1; }
@@ -27,6 +27,17 @@ check-host-dir:
 up: check-host-dir
 	scripts/setup-env.sh
 	CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --build
+
+# Choose how code-server is reached; only .env changes, `make up` applies it.
+# PORT and BIND_IP count only when given on the command line, so a PORT
+# variable in the shell environment is not picked up by accident:
+#   make direct PORT=18090 [BIND_IP=100.64.0.10]
+#   make traefik
+direct:
+	scripts/set-mode.sh direct "$(if $(filter command line,$(origin PORT)),$(PORT))" "$(if $(filter command line,$(origin BIND_IP)),$(BIND_IP))"
+
+traefik:
+	scripts/set-mode.sh traefik
 
 t3-up: check-host-dir
 	$(T3_UP)
