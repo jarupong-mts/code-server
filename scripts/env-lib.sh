@@ -21,3 +21,25 @@ set_value() {
   chmod 600 "$tmp"
   mv "$tmp" "$ENV_FILE"
 }
+
+# Stop unless the Docker CLI can talk to the daemon as the current user. Under
+# sudo the scripts would record uid 0 and leave .env owned by root, so the fix
+# is Docker access for this user, not sudo.
+require_docker() {
+  if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+    echo "Do not run this with sudo: code-server would run as root and .env would be owned by root." >&2
+    echo "Give $SUDO_USER Docker access instead: sudo usermod -aG docker $SUDO_USER, then log out and back in." >&2
+    exit 1
+  fi
+  local err user
+  user=$(id -un 2>/dev/null) || user=$(id -u)
+  if ! err=$(docker info 2>&1 >/dev/null); then
+    echo "Cannot reach Docker as $user: $(printf '%s\n' "$err" | grep -m1 -i -e denied -e cannot -e error || printf '%s\n' "$err" | head -n 1)" >&2
+    case "$err" in
+      *"permission denied"*)
+        echo "Add this user to the docker group: sudo usermod -aG docker $user" >&2
+        echo "then log out and back in (or run: newgrp docker) and try again. Do not use sudo make." >&2 ;;
+    esac
+    exit 1
+  fi
+}

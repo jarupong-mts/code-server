@@ -33,6 +33,8 @@ read_secret() {
   done
 }
 
+require_docker
+
 # Host-specific values. Each is filled only when empty, so a value set by hand
 # in .env always wins.
 #
