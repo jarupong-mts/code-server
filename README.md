@@ -25,6 +25,15 @@ the workspace persist on the host.
      This is plain HTTP, so the password crosses the network unencrypted; use a
      VPN such as Tailscale or an SSH tunnel for access from outside the office.
 
+   The answer is saved as `COMPOSE_FILE` in `.env`, so every later `make` and
+   `docker compose` run uses the same mode. To set or change it without the
+   prompt, run one of these, then `make up` from the host:
+
+   ```sh
+   make direct PORT=18090                    # BIND_IP=100.64.0.10 to limit it to one interface
+   make traefik
+   ```
+
    Then it prompts for the code-server password and the T3 Code login (username and password).
    Secrets are typed into the prompt, not written to the shell history, and the
    T3 password is stored only as a bcrypt hash. It also creates the external
@@ -200,8 +209,12 @@ is powerful, host-level access — anyone who can reach the socket can run
 containers as root on the host — so treat this container's shell with the
 same care as host root access.
 
-`make up` detects `DOCKER_SOCKET_PATH` and `CODE_SERVER_GID` for the current host
-and writes them to `.env`. The steps below explain how those values are derived
+`make up` fills in `DOCKER_SOCKET_PATH` and `CODE_SERVER_GID` for the current
+host and writes them to `.env`. The socket defaults to `/var/run/docker.sock`;
+only a host without it (rootless Docker) falls back to the socket the Docker CLI
+uses. On every run it also checks both values against the host and stops if they
+do not match, so an `.env` copied from another server fails there instead of
+when the containers start. The steps below explain how those values are derived
 and are only needed to override them.
 
 Unix socket permissions are just a uid/gid match, so `code-server` needs

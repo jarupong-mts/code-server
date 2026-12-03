@@ -5,38 +5,18 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-ENV_FILE=.env
+. scripts/env-lib.sh
 
 if [ ! -f "$ENV_FILE" ]; then
   install -m 600 .env.example "$ENV_FILE"
   echo "Created $ENV_FILE from .env.example"
 fi
 
-# Value of KEY from .env without surrounding single quotes, empty when missing.
-# The file is never sourced, so the `$` characters in a bcrypt hash are not
-# expanded.
-get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed -e "s/^'//" -e "s/'\$//"; }
-
 # A value needs input when it is empty or still the .env.example placeholder.
 needs_value() {
   local v
   v=$(get "$1")
   [ -z "$v" ] || [[ "$v" == *replace-with* ]]
-}
-
-# Replace KEY=... (or append it) with a single-quoted value. Compose reads
-# single-quoted values literally.
-set_value() {
-  local key=$1 value=$2 tmp
-  tmp=$(mktemp "$ENV_FILE.XXXXXX")
-  KEY="$key" VAL="'$value'" awk '
-    BEGIN { k = ENVIRON["KEY"]; v = ENVIRON["VAL"]; done = 0 }
-    index($0, k "=") == 1 { print k "=" v; done = 1; next }
-    { print }
-    END { if (!done) print k "=" v }
-  ' "$ENV_FILE" > "$tmp"
-  chmod 600 "$tmp"
-  mv "$tmp" "$ENV_FILE"
 }
 
 # Read a secret twice from stdin and print it on stdout. Prompts go to stderr.
@@ -55,12 +35,20 @@ read_secret() {
 
 # Host-specific values. Each is filled only when empty, so a value set by hand
 # in .env always wins.
+#
+# The Docker socket defaults to the standard /var/run/docker.sock. Only a host
+# without one (rootless Docker) falls back to the socket the Docker CLI itself
+# talks to. Inside code-server the host's sockets are not visible, so the
+# default is kept there.
 if [ -z "$(get DOCKER_SOCKET_PATH)" ]; then
-  # Rootless Docker keeps its socket under the user's runtime directory.
-  case "$(docker info -f '{{json .SecurityOptions}}')" in
-    *rootless*) socket="/run/user/$(id -u)/docker.sock" ;;
-    *) socket=/var/run/docker.sock ;;
-  esac
+  socket=/var/run/docker.sock
+  if [ ! -f /.dockerenv ] && [ ! -S "$socket" ]; then
+    endpoint=$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null || true)
+    case "$endpoint" in
+      unix://*) socket=${endpoint#unix://} ;;
+      *) echo "No Docker socket at /var/run/docker.sock; set DOCKER_SOCKET_PATH in .env." >&2; exit 1 ;;
+    esac
+  fi
   set_value DOCKER_SOCKET_PATH "$socket"
 fi
 
@@ -68,11 +56,24 @@ if [ -z "$(get CODE_SERVER_UID)" ]; then
   set_value CODE_SERVER_UID "$(id -u)"
 fi
 
-# Rootless engines renumber groups inside containers, so ask a container which
-# gid it sees for the socket instead of reading the host's group id.
+# Check the socket through a container, which sees host paths both on the host
+# and from inside code-server. --mount fails on a missing path where -v would
+# create a directory there. The container also reports the socket's gid, which
+# rootless engines renumber inside containers. A path or gid copied from another
+# host's .env would otherwise only fail once the containers start.
+socket=$(get DOCKER_SOCKET_PATH)
+if ! gid=$(docker run --rm --mount "type=bind,source=$socket,target=/var/run/docker.sock" httpd:2.4-alpine \
+    sh -c 'test -S /var/run/docker.sock && stat -c %g /var/run/docker.sock' 2>/dev/null); then
+  echo "DOCKER_SOCKET_PATH=$socket in .env is not a Docker socket on this host." >&2
+  echo "Clear it to detect it again, or set it to this host's socket (usually /var/run/docker.sock)." >&2
+  exit 1
+fi
 if [ -z "$(get CODE_SERVER_GID)" ]; then
-  gid=$(docker run --rm -v "$(get DOCKER_SOCKET_PATH):/var/run/docker.sock" httpd:2.4-alpine stat -c %g /var/run/docker.sock)
   set_value CODE_SERVER_GID "$gid"
+elif [ "$(get CODE_SERVER_GID)" != "$gid" ]; then
+  echo "CODE_SERVER_GID=$(get CODE_SERVER_GID) in .env, but $socket belongs to gid $gid in containers." >&2
+  echo "Set CODE_SERVER_GID=$gid (or clear it) so code-server can use Docker." >&2
+  exit 1
 fi
 
 # Remember the host path so later `make` runs inside code-server can find it.
@@ -95,23 +96,17 @@ if [ -z "$(get CODE_SERVER_WORKSPACE_PATH)" ]; then
 fi
 
 # How code-server is reached. Asked once: Traefik routes it through the proxy
-# network, direct publishes it on CODE_SERVER_BIND_IP:CODE_SERVER_PORT.
+# network, direct publishes it on CODE_SERVER_BIND_IP:CODE_SERVER_PORT. Change
+# it later with `make direct PORT=...` or `make traefik`.
 if [ -z "$(get COMPOSE_FILE)" ]; then
   read -r -p "Route code-server through Traefik on the proxy network? [Y/n]: " answer
   case "$answer" in
     n|N|no|NO)
       read -r -p "Bind IP [0.0.0.0]: " bind_ip
       read -r -p "Port [8080]: " port
-      port=${port:-8080}
-      case "$port" in ''|*[!0-9]*) echo "Port must be a number" >&2; exit 1 ;; esac
-      case "$(docker ps --format '{{.Ports}}')" in
-        *":$port->"*) echo "Port $port is already published by a running container" >&2; exit 1 ;;
-      esac
-      set_value CODE_SERVER_BIND_IP "${bind_ip:-0.0.0.0}"
-      set_value CODE_SERVER_PORT "$port"
-      set_value COMPOSE_FILE "compose.yaml:compose.direct.yaml"
+      scripts/set-mode.sh direct "${port:-8080}" "${bind_ip:-0.0.0.0}"
       ;;
-    *) set_value COMPOSE_FILE "compose.yaml" ;;
+    *) scripts/set-mode.sh traefik ;;
   esac
 fi
 
