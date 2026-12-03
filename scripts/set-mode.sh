@@ -32,7 +32,6 @@ case "${1:-}" in
     fi
     # Another container publishing the port would make code-server fail to
     # start. This project's own code-server may already hold it.
-    require_docker
     project=$(basename "$(pwd -P)")
     if ! running=$(docker ps --format '{{.Label "com.docker.compose.project"}}/{{.Label "com.docker.compose.service"}} {{.Names}} {{.Ports}}'); then
       echo "Cannot list containers to check port $port; .env is unchanged." >&2
