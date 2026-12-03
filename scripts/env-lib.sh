@@ -20,4 +20,6 @@ set_value() {
   ' "$ENV_FILE" > "$tmp"
   chmod 600 "$tmp"
   mv "$tmp" "$ENV_FILE"
+  # Under sudo, keep .env owned by the user who ran it.
+  [ -z "${SUDO_UID:-}" ] || chown "$SUDO_UID:$SUDO_GID" "$ENV_FILE"
 }

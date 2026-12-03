@@ -53,7 +53,8 @@ if [ -z "$(get DOCKER_SOCKET_PATH)" ]; then
 fi
 
 if [ -z "$(get CODE_SERVER_UID)" ]; then
-  set_value CODE_SERVER_UID "$(id -u)"
+  # Under sudo (no docker group), run code-server as the invoking user, not root.
+  set_value CODE_SERVER_UID "${SUDO_UID:-$(id -u)}"
 fi
 
 # Check the socket through a container, which sees host paths both on the host
