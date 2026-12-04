@@ -23,3 +23,31 @@ set_value() {
   # Under sudo, keep .env owned by the user who ran it.
   [ -z "${SUDO_UID:-}" ] || chown "$SUDO_UID:$SUDO_GID" "$ENV_FILE"
 }
+
+# Compose project name: COMPOSE_PROJECT_NAME from .env, else the folder name
+# normalized the way Compose does it (lowercase; a-z, 0-9, _ and - only).
+project_name() {
+  local name
+  name=$(get COMPOSE_PROJECT_NAME)
+  [ -n "$name" ] || name=$(basename "$(pwd -P)" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
+  printf '%s\n' "$name"
+}
+
+# Directories of other checkouts that own containers in Compose project $1,
+# one per line. Compose labels each container with the directory it ran in:
+# this checkout's own path, or HOST_PROJECT_DIR when it ran on the host while
+# this shell is inside code-server.
+other_checkouts() {
+  local out
+  out=$(docker ps -a --filter "label=com.docker.compose.project=$1" \
+    --format '{{.Label "com.docker.compose.project.working_dir"}}') || return 1
+  printf '%s\n' "$out" | awk -v a="$(pwd -P)" -v b="${HOST_PROJECT_DIR:-}" 'NF && $0 != a && $0 != b' | sort -u
+}
+
+# Running containers outside Compose project $2 that publish host port $1,
+# space-separated.
+port_users() {
+  local out
+  out=$(docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Ports}}') || return 1
+  printf '%s\n' "$out" | awk -F'|' -v p="$2" -v port=":$1->" '$1 != p && index($3, port) { print $2 }' | paste -sd ' ' -
+}

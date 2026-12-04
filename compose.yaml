@@ -164,11 +164,13 @@ services:
       - "${CODE_SERVER_WORKSPACE_PATH:-./workspace}:/home/coder/project"
 
 networks:
-  # Moved off 172.29.0.0/16 (HQ/3Yod/Trading LAN).
+  # Moved off 172.29.0.0/16 (HQ/3Yod/Trading LAN). scripts/check-project.sh
+  # records it in .env, choosing another 10.250.N.0/24 when a second checkout
+  # on this host already has it.
   default:
     ipam:
       config:
-        - subnet: 10.250.0.0/24
+        - subnet: "${CODE_SERVER_SUBNET:-10.250.0.0/24}"
   proxy:
     external: true
     name: proxy

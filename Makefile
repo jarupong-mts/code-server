@@ -3,11 +3,15 @@ COMPOSE := docker compose
 
 # Host path of this project. Compose resolves bind mounts on the Docker host, so
 # from inside code-server this must be the host path, not /home/coder/project.
-# Taken from the command line or environment, then HOST_PROJECT_DIR in .env.
-# Otherwise on the host it defaults to this checkout; inside a container
-# (/.dockerenv exists) it must be given explicitly.
+# Taken from the command line or environment first. On the host it is otherwise
+# this checkout, whatever .env says (a .env copied from another checkout would
+# name that one); inside a container (/.dockerenv exists) it comes from
+# HOST_PROJECT_DIR in .env, which scripts/check-project.sh verifies.
+ifeq ($(wildcard /.dockerenv),)
+HOST_PROJECT_DIR ?= $(CURDIR)
+else
 HOST_PROJECT_DIR ?= $(shell sed -n 's/^HOST_PROJECT_DIR=//p' .env 2>/dev/null | tail -n 1 | tr -d "\"'")
-HOST_PROJECT_DIR := $(or $(HOST_PROJECT_DIR),$(if $(wildcard /.dockerenv),,$(CURDIR)))
+endif
 export HOST_PROJECT_DIR
 
 # Rebuild the shared image and (re)create only the T3 Code services. t3code has
@@ -16,11 +20,17 @@ export HOST_PROJECT_DIR
 T3_UP := CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) build code-server \
 	&& CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps --build t3-auth t3code
 
-.PHONY: up t3-up orca-up t3-password check-host-dir direct traefik \
+.PHONY: up t3-up orca-up t3-password check-host-dir check-project direct traefik \
 	orca-user orca-users-up orca-user-link orca-user-down orca-users
 
 check-host-dir:
 	@test -n "$(HOST_PROJECT_DIR)" || { echo "Inside a container, set HOST_PROJECT_DIR to this project's host path." >&2; exit 1; }
+
+# Keeps a second checkout on this host from taking over this one's containers:
+# picks a free Compose project name and subnet, checks ports and HOST_PROJECT_DIR.
+# `make up` runs it through setup-env.sh.
+check-project: check-host-dir
+	@scripts/check-project.sh
 
 # First-time or repeat deploy: prompt for missing secrets in .env, then build
 # and start the whole stack. Running this from inside code-server recreates
@@ -40,11 +50,11 @@ direct:
 traefik:
 	scripts/set-mode.sh traefik
 
-t3-up: check-host-dir
+t3-up: check-project
 	$(T3_UP)
 
 # Same as t3-up, for Orca.
-orca-up: check-host-dir
+orca-up: check-project
 	CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) build code-server \
 	&& CODE_SERVER_HOME_PATH=$(HOST_PROJECT_DIR)/data/home $(COMPOSE) up -d --no-deps orca
 
@@ -74,7 +84,7 @@ orca-users: check-host-dir
 	@scripts/orca-user.sh list
 
 # Prompt for a new T3 password, store its bcrypt hash in .env, then apply it.
-t3-password: check-host-dir
+t3-password: check-project
 	@set -euo pipefail; \
 	user=$$(sed -n 's/^T3_USER=//p' .env); user=$${user:-admin}; \
 	grep -q '^T3_PASSWORD_HASH=' .env || { echo "T3_PASSWORD_HASH is not set in .env" >&2; exit 1; }; \
