@@ -143,8 +143,12 @@ check-project`) prevents that, and records what it chose in `.env`:
 
 - `COMPOSE_PROJECT_NAME`: the folder name, or the next free `<name>-2`,
   `<name>-3`, ... when another checkout already runs containers under it.
-- `CODE_SERVER_SUBNET`: `10.250.0.0/24`, or the next free `10.250.N.0/24`
-  when another network overlaps it.
+- `CODE_SERVER_SUBNET` and `CODE_SERVER_T3_SUBNET`: `10.250.0.0/24` and
+  `10.250.1.0/24`, or the next free `10.250.N.0/24` when another network or an
+  office LAN in `LAN_SUBNETS` overlaps one. Without a fixed subnet Docker takes
+  the next free `172.x.0.0/16`, and when that is an office LAN the host routes
+  replies for the whole LAN into the bridge: nobody there can reach the server.
+  The check also warns about other projects' networks that overlap a LAN.
 - `HOST_PROJECT_DIR`: must be this checkout, so a `.env` copied from another
   checkout cannot mount that one's `data/home`. On the host it is corrected;
   inside code-server `make` stops and asks for the right path.
