@@ -111,15 +111,19 @@ if [ -z "$(get COMPOSE_FILE)" ]; then
   esac
 fi
 
-# Traefik mode needs a running Traefik to route /code/. Direct mode still needs
-# the proxy network, because compose.yaml attaches code-server to it.
+# Another checkout of this repository on the same host must not share the
+# Compose project name, subnet, ports or Traefik route with this one.
+scripts/check-project.sh
+
+# Traefik mode needs a running Traefik to route /code/, on the proxy network.
+# Direct mode (compose.direct.yaml) does not use that network.
 if [ "$(get COMPOSE_FILE)" = "compose.yaml" ]; then
   case "$(docker ps --format '{{.Image}}')" in
     *traefik*) ;;
     *) echo "No running Traefik found. Start it first, or answer n to publish code-server directly." >&2; exit 1 ;;
   esac
+  docker network inspect proxy >/dev/null 2>&1 || docker network create proxy
 fi
-docker network inspect proxy >/dev/null 2>&1 || docker network create proxy
 
 if needs_value CODE_SERVER_PASSWORD; then
   echo "code-server login password (CODE_SERVER_PASSWORD):" >&2

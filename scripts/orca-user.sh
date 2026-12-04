@@ -15,6 +15,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+. scripts/env-lib.sh
 
 : "${HOST_PROJECT_DIR:?Set HOST_PROJECT_DIR (run this through make)}"
 export HOST_PROJECT_DIR
@@ -62,6 +63,19 @@ up() {
       exit 1
     fi
   done
+  # orca-<name> is one Compose project per host, so another checkout of this
+  # repository may already run it; `up` would take over that container.
+  local others users
+  others=$(other_checkouts "orca-$name" | paste -sd ' ' -)
+  if [ -n "$others" ]; then
+    echo "orca-$name belongs to another checkout ($others); choose another NAME." >&2
+    exit 1
+  fi
+  users=$(port_users "$port" "orca-$name")
+  if [ -n "$users" ]; then
+    echo "Port $port is already published by: $users" >&2
+    exit 1
+  fi
   # Created here, not by Docker, which would make missing mount sources
   # root-owned and unwritable for the container user.
   mkdir -p "$dir/home" "$dir/project"

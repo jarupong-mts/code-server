@@ -34,6 +34,11 @@ the workspace persist on the host.
    make traefik
    ```
 
+   A second checkout of this repository on the same host (another copy, for
+   example published directly on another port) gets its own Compose project
+   name, network subnet and ports, so it does not take over this one; see
+   [Several checkouts on one host](#several-checkouts-on-one-host).
+
    Then it prompts for the code-server password and the T3 Code login (username and password).
    Secrets are typed into the prompt, not written to the shell history, and the
    T3 password is stored only as a bcrypt hash. It also creates the external
@@ -126,6 +131,30 @@ Back up `data/home` and `workspace`. Do not run
 `docker compose down -v` for this setup: the persistent data is in bind mounts,
 but removing volumes is still an easy mistake to make if the compose file is
 later extended.
+
+### Several checkouts on one host
+
+Compose finds containers by project name, which defaults to the folder name.
+Two checkouts both named `code-server` would therefore be one project to
+Compose, and `make up` in the second would recreate the first one's containers
+with the second one's ports and data. Before every `make up`, `t3-up`,
+`orca-up` and `t3-password`, `scripts/check-project.sh` (also `make
+check-project`) prevents that, and records what it chose in `.env`:
+
+- `COMPOSE_PROJECT_NAME`: the folder name, or the next free `<name>-2`,
+  `<name>-3`, ... when another checkout already runs containers under it.
+- `CODE_SERVER_SUBNET`: `10.250.0.0/24`, or the next free `10.250.N.0/24`
+  when another network overlaps it.
+- `HOST_PROJECT_DIR`: must be this checkout, so a `.env` copied from another
+  checkout cannot mount that one's `data/home`. On the host it is corrected;
+  inside code-server `make` stops and asks for the right path.
+- `T3_PORT`, `ORCA_PORT` and, in direct mode, `CODE_SERVER_PORT`: `make` stops,
+  suggesting a free port, when another project already publishes one. These
+  are the addresses people use, so they are never changed automatically.
+- Only one checkout can be served by Traefik at `/code/`; run any others in
+  direct mode, which also takes code-server off the `proxy` network.
+
+`make orca-user` likewise refuses a `NAME` that another checkout already runs.
 
 ## Notes
 

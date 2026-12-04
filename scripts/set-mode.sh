@@ -31,17 +31,13 @@ case "${1:-}" in
       echo "Port must be between 1 and 65535: $port" >&2; exit 1
     fi
     # Another container publishing the port would make code-server fail to
-    # start. This project's own code-server may already hold it.
-    project=$(basename "$(pwd -P)")
-    if ! running=$(docker ps --format '{{.Label "com.docker.compose.project"}}/{{.Label "com.docker.compose.service"}} {{.Names}} {{.Ports}}'); then
+    # start. This project's own containers may already hold it.
+    if ! taken=$(port_users "$port" "$(project_name)"); then
       echo "Cannot list containers to check port $port; .env is unchanged." >&2
       exit 1
     fi
-    taken=$(printf '%s\n' "$running" \
-      | awk -v self="$project/code-server" '$1 != self' \
-      | grep -E "[:]$port->" || true)
     if [ -n "$taken" ]; then
-      echo "Port $port is already published by: $(echo "$taken" | awk '{print $2}' | paste -sd ' ')" >&2
+      echo "Port $port is already published by: $taken" >&2
       exit 1
     fi
     set_value CODE_SERVER_BIND_IP "$bind_ip"
