@@ -174,5 +174,10 @@ networks:
   proxy:
     external: true
     name: proxy
+  # Fixed for the same reason: left to Docker it would take the next free
+  # 172.x.0.0/16, which can be an office LAN (see LAN_SUBNETS in .env.example).
   t3:
     driver: bridge
+    ipam:
+      config:
+        - subnet: "${CODE_SERVER_T3_SUBNET:-10.250.1.0/24}"
